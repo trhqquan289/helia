@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Đồng Hồ</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=DM+Serif+Display&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0a;
+    --surface: #141414;
+    --border: #2a2a2a;
+    --text: #f0ede8;
+    --muted: #666;
+    --accent: #c8a96e;
+    --red: #d9534f;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .bg-grid {
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(200,169,110,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(200,169,110,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  .container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3rem;
+    z-index: 1;
+  }
+
+  .label {
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+
+  /* Analog clock */
+  .clock-wrap {
+    position: relative;
+  }
+
+  .clock-face {
+    width: 260px;
+    height: 260px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .clock-face::before {
+    content: '';
+    position: absolute;
+    inset: 12px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+  }
+
+  .hour-nums {
+    position: absolute;
+    inset: 0;
+  }
+
+  .hour-num {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    text-align: center;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0;
+  }
+
+  .hour-num span {
+    display: inline-block;
+    transform: translateY(20px);
+  }
+
+  svg.hands {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Digital display */
+  .digital {
+    text-align: center;
+  }
+
+  .time-display {
+    font-family: 'DM Mono', monospace;
+    font-size: 56px;
+    font-weight: 300;
+    letter-spacing: -2px;
+    color: var(--text);
+    line-height: 1;
+  }
+
+  .time-display .sep {
+    color: var(--accent);
+    opacity: 0.6;
+    animation: blink 1s step-end infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 0.6; }
+    50% { opacity: 0.15; }
+  }
+
+  .seconds-bar-wrap {
+    margin-top: 12px;
+    width: 280px;
+    height: 2px;
+    background: var(--border);
+    border-radius: 1px;
+    overflow: hidden;
+  }
+
+  .seconds-bar {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 1px;
+    transition: width 0.95s linear;
+  }
+
+  .date-display {
+    margin-top: 16px;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  /* Footer */
+  .tz {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    border: 1px solid var(--border);
+    padding: 6px 16px;
+    border-radius: 2px;
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-grid"></div>
+
+<div class="container">
+  <div class="label">Đồng hồ</div>
+
+  <div class="clock-face">
+    <div class="hour-nums" id="hour-nums"></div>
+    <svg class="hands" viewBox="0 0 260 260" id="clock-svg">
+      <!-- ticks -->
+      <g id="ticks"></g>
+      <!-- hands -->
+      <line id="h-hand" stroke="#f0ede8" stroke-width="4" stroke-linecap="round"/>
+      <line id="m-hand" stroke="#f0ede8" stroke-width="2.5" stroke-linecap="round"/>
+      <line id="s-hand" stroke="#c8a96e" stroke-width="1.5" stroke-linecap="round"/>
+      <circle cx="130" cy="130" r="4" fill="#f0ede8"/>
+      <circle cx="130" cy="130" r="2" fill="#c8a96e"/>
+    </svg>
+  </div>
+
+  <div class="digital">
+    <div class="time-display">
+      <span id="hh">00</span><span class="sep">:</span><span id="mm">00</span><span class="sep">:</span><span id="ss">00</span>
+    </div>
+    <div class="seconds-bar-wrap">
+      <div class="seconds-bar" id="sec-bar"></div>
+    </div>
+    <div class="date-display" id="date-str"></div>
+  </div>
+
+  <div class="tz" id="tz-str">ICT UTC+7</div>
+</div>
+
+<script>
+const cx = 130, cy = 130;
+const svg = document.getElementById('clock-svg');
+const ticks = document.getElementById('ticks');
+
+// Draw tick marks
+for (let i = 0; i < 60; i++) {
+  const angle = (i * 6 - 90) * Math.PI / 180;
+  const isMaj = i % 5 === 0;
+  const r1 = isMaj ? 108 : 114;
+  const r2 = 120;
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  line.setAttribute('x1', cx + r1 * Math.cos(angle));
+  line.setAttribute('y1', cy + r1 * Math.sin(angle));
+  line.setAttribute('x2', cx + r2 * Math.cos(angle));
+  line.setAttribute('y2', cy + r2 * Math.sin(angle));
+  line.setAttribute('stroke', isMaj ? '#2a2a2a' : '#1e1e1e');
+  line.setAttribute('stroke-width', isMaj ? '2' : '1');
+  ticks.appendChild(line);
+}
+
+// Hour numbers
+const nums = document.getElementById('hour-nums');
+[12,1,2,3,4,5,6,7,8,9,10,11].forEach((n, i) => {
+  const angle = (i * 30 - 90) * Math.PI / 180;
+  const r = 100;
+  const div = document.createElement('div');
+  div.className = 'hour-num';
+  div.style.transform = `rotate(${i * 30}deg)`;
+  const span = document.createElement('span');
+  span.textContent = n;
+  span.style.transform = `rotate(${-i * 30}deg)`;
+  div.appendChild(span);
+  nums.appendChild(div);
+});
+
+function hand(id, deg, len, offset = 0) {
+  const rad = (deg - 90) * Math.PI / 180;
+  const el = document.getElementById(id);
+  el.setAttribute('x1', cx + offset * Math.cos(rad + Math.PI));
+  el.setAttribute('y1', cy + offset * Math.sin(rad + Math.PI));
+  el.setAttribute('x2', cx + len * Math.cos(rad));
+  el.setAttribute('y2', cy + len * Math.sin(rad));
+}
+
+const dayNames = ['Chủ nhật','Thứ hai','Thứ ba','Thứ tư','Thứ năm','Thứ sáu','Thứ bảy'];
+
+function update() {
+  const now = new Date();
+  const h = now.getHours(), m = now.getMinutes(), s = now.getSeconds();
+
+  hand('h-hand', (h % 12) * 30 + m * 0.5, 72);
+  hand('m-hand', m * 6 + s * 0.1, 95);
+  hand('s-hand', s * 6, 105, 14);
+
+  document.getElementById('hh').textContent = String(h).padStart(2,'0');
+  document.getElementById('mm').textContent = String(m).padStart(2,'0');
+  document.getElementById('ss').textContent = String(s).padStart(2,'0');
+  document.getElementById('sec-bar').style.width = (s / 59 * 100) + '%';
+
+  const d = now.getDate(), mo = now.getMonth() + 1, y = now.getFullYear();
+  document.getElementById('date-str').textContent =
+    `${dayNames[now.getDay()]} — ${d < 10 ? '0'+d : d}/${mo < 10 ? '0'+mo : mo}/${y}`;
+}
+
+update();
+setInterval(update, 1000);
+</script>
+</body>
+</html>
+
